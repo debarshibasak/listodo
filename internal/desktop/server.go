@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/adaptive-scale/listodo/internal/googlecalendar"
 	"github.com/adaptive-scale/listodo/internal/harness"
 	"github.com/adaptive-scale/listodo/internal/model"
 	"github.com/adaptive-scale/listodo/internal/sessions"
@@ -30,6 +31,8 @@ var assets embed.FS
 
 type Server struct {
 	Native         bool
+	localURL       string
+	calendar       *googlecalendar.Service
 	store          *store.Store
 	token          string
 	mu             sync.Mutex
@@ -55,7 +58,7 @@ func NewServer(s *store.Store) (*Server, error) {
 	if _, err := rand.Read(key[:]); err != nil {
 		return nil, err
 	}
-	server := &Server{store: s, token: hex.EncodeToString(key[:]), runs: map[string]*liveOperation{}}
+	server := &Server{calendar: googlecalendar.New(s), store: s, token: hex.EncodeToString(key[:]), runs: map[string]*liveOperation{}}
 	server.notifyFinished = func(operation model.Operation) {
 		if server.Native {
 			notifyRunFinished(operation)
@@ -77,9 +80,24 @@ func (s *Server) Listen(address string) (string, func(), error) {
 		_ = l.Close()
 		return "", nil, errors.New("Listodo must listen on a loopback address")
 	}
-	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	s.localURL = "http://" + l.Addr().String()
+	ctx, stopCalendar := context.WithCancel(context.Background())
+	calendarDone := make(chan struct{})
+	go func() { defer close(calendarDone); s.calendar.Run(ctx) }()
+	// Only the bound loopback origin may serve the app token or receive OAuth callbacks.
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	handler := s.Handler()
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != l.Addr().String() && r.Host != "localhost:"+port {
+			http.Error(w, "Invalid local address", http.StatusForbidden)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})}
 	go func() { _ = srv.Serve(l) }()
-	return "http://" + l.Addr().String(), func() {
+	return s.localURL, func() {
+		stopCalendar()
+		<-calendarDone
 		s.mu.Lock()
 		if s.organizeCancel != nil {
 			s.organizeCancel()
@@ -95,6 +113,7 @@ func (s *Server) Listen(address string) (string, func(), error) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.operationRoutes(mux)
+	s.calendarRoutes(mux)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.snapshot()
 		s.respond(w, v, err)
@@ -133,6 +152,21 @@ func (s *Server) Handler() http.Handler {
 		}
 		task, err := s.store.EditTask(r.PathValue("id"), edit)
 		s.respond(w, task, err)
+	})
+	mux.HandleFunc("POST /api/tasks/schedule", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			TaskIDs []string `json:"taskIds"`
+			DueDate *string  `json:"dueDate"`
+		}
+		if !s.decode(w, r, &input) {
+			return
+		}
+		if input.DueDate == nil {
+			s.respond(w, nil, errors.New("provide a due date or an empty string to clear it"))
+			return
+		}
+		tasks, err := s.store.ScheduleTasks(input.TaskIDs, *input.DueDate)
+		s.respond(w, tasks, err)
 	})
 	mux.HandleFunc("POST /api/tasks/reorder", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {

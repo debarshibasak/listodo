@@ -4,7 +4,7 @@
 #import <WebKit/WebKit.h>
 #import <UserNotifications/UserNotifications.h>
 
-@interface ListodoDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, UNUserNotificationCenterDelegate>
+@interface ListodoDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, UNUserNotificationCenterDelegate>
 @property(strong) NSWindow *window;
 @property(strong) WKWebView *webview;
 @property(strong) NSURL *url;
@@ -45,12 +45,24 @@ static ListodoDelegate *listodoDelegate;
     self.webview = [[WKWebView alloc] initWithFrame:rect configuration:config];
     self.webview.customUserAgent = @"Mozilla/5.0 AppleWebKit/605.1.15 Listodo/0.2";
     self.webview.navigationDelegate = self;
+    self.webview.UIDelegate = self;
     self.webview.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     self.window.contentView = self.webview;
     [self.webview loadRequest:[NSURLRequest requestWithURL:self.url]];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))completionHandler {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = YES;
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection;
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        completionHandler(result == NSModalResponseOK ? panel.URLs : nil);
+    }];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }

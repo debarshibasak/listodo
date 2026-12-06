@@ -62,7 +62,8 @@ import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { TaskCalendar } from "@/components/TaskCalendar"
+import { calendarForDate, TaskCalendar } from "@/components/TaskCalendar"
+import { GoogleCalendarIntegration } from "@/components/GoogleCalendarIntegration"
 import { Organizer } from "@/components/Organizer"
 import { Operations } from "@/components/Operations"
 import { RunTask, agentName } from "@/components/RunTask"
@@ -164,7 +165,8 @@ export default function App() {
   const [filter, setFilter] = useState("all")
   const [sort, setSort] = useState("manual")
   const [upcomingView, setUpcomingView] = useState("calendar")
-  const [planningDate, setPlanningDate] = useState(() => day())
+  const [calendar, setCalendar] = useState(() => calendarForDate(day()))
+  const planningDate = calendar.selectedDate
   const [draggedTask, setDraggedTask] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; before: boolean } | null>(null)
   const [reordering, setReordering] = useState(false)
@@ -378,11 +380,10 @@ export default function App() {
       notify(e instanceof Error ? e.message : String(e), true)
     }
   }
-  async function scheduleTask(task: Task, dueDate: string) {
-    const saved = await request<Task>(`tasks/${task.id}`, {
-      title: task.title, notes: task.notes, priority: task.priority, dueDate,
-    }, "PATCH")
-    setData(current => ({ ...current, tasks: current.tasks.map(existing => existing.id === saved.id ? saved : existing) }))
+  async function scheduleTasks(taskIds: string[], dueDate: string) {
+    const saved = await request<Task[]>("tasks/schedule", { taskIds, dueDate })
+    const updates = new Map(saved.map(task => [task.id, task]))
+    setData(current => ({ ...current, tasks: current.tasks.map(task => updates.get(task.id) ?? task) }))
   }
   async function deleteTask(id: string) {
     await request(`tasks/${id}`, undefined, "DELETE")
@@ -705,7 +706,7 @@ export default function App() {
                       <Tabs value={filter} onValueChange={setFilter}>
                         <TabsList>
                           <TabsTrigger value="all">
-                            All tasks<span>{scopedTasks.filter(task => (page === "Completed" || task.status !== "done") && (!calendarView || task.dueDate.slice(0, 7) === planningDate.slice(0, 7))).length}</span>
+                            All tasks<span>{scopedTasks.filter(task => (page === "Completed" || task.status !== "done") && (!calendarView || calendar.months.includes(task.dueDate.slice(0, 7)))).length}</span>
                           </TabsTrigger>
                           <TabsTrigger value="todo">To do</TabsTrigger>
                           <TabsTrigger value="working">In progress</TabsTrigger>
@@ -740,8 +741,9 @@ export default function App() {
                       </DropdownMenu>}
                       </div>
                     </div>
-                    {calendarView ? <TaskCalendar tasks={visible} selectedDate={planningDate} onSelectDate={setPlanningDate}
-                      onCreate={dueDate => setEditor({ ...emptyTask(project), dueDate })} onEdit={setEditor} onSchedule={scheduleTask} /> : <>
+                    {calendarView ? <TaskCalendar tasks={visible} view={calendar} onViewChange={setCalendar}
+                      selectedIds={selectedVisible} onSelect={setSelectedTasks}
+                      onCreate={dueDate => setEditor({ ...emptyTask(project), dueDate })} onEdit={setEditor} onSchedule={scheduleTasks} /> : <>
                     {page !== "Completed" && (
                       <form onSubmit={addQuick} className="quick-add">
                         <Plus />
@@ -1239,6 +1241,7 @@ function Integrations({
   }
   return (
     <form onSubmit={submit} className="integration-form">
+      <GoogleCalendarIntegration />
       <Card>
         <CardContent>
           <div className="settings-section-heading">
@@ -1323,7 +1326,7 @@ function Integrations({
         <div>
           <h3>Local by default. Yours by design.</h3>
           <p>
-            Your tasks, history, and sessions are saved on this computer. The organizer sends task
+            Your tasks, history, and sessions are saved on this computer. Connecting Google Calendar syncs scheduled task titles and due dates. The organizer sends task
             descriptions and session excerpts to your selected provider only when you ask. Every
             suggestion is yours to review.
           </p>

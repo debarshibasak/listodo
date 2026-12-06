@@ -7,6 +7,34 @@ import (
 	"github.com/adaptive-scale/listodo/internal/model"
 )
 
+func TestScheduleSelectionAsOneUndoStep(t *testing.T) {
+	s := batchStore(t)
+	a := batchTask(t, s, model.Task{Title: "Design", DueDate: "2026-12-08", Status: "working", Notes: "Keep these", Priority: 2})
+	b := batchTask(t, s, model.Task{Title: "Review", Project: "Platform", SessionIDs: []string{"session"}})
+	ids := []string{a.ID, b.ID}
+	for _, invalid := range [][]string{{a.ID, "missing"}, {a.ID, a.ID}} {
+		if _, err := s.ScheduleTasks(invalid, "2027-01-01"); err == nil {
+			t.Fatal("accepted invalid selection")
+		}
+	}
+	if _, err := s.ScheduleTasks(ids, "2027-02-30"); err == nil {
+		t.Fatal("accepted invalid date")
+	}
+	assertStoredTask(t, s, a)
+	assertStoredTask(t, s, b)
+	for i := 0; i < 2; i++ {
+		saved, err := s.ScheduleTasks(ids, "2027-01-01")
+		if err != nil || len(saved) != 2 || saved[0].DueDate != "2027-01-01" || saved[1].DueDate != "2027-01-01" {
+			t.Fatalf("reschedule: %v %v", saved, err)
+		}
+	}
+	if _, err := s.UndoTasks(); err != nil {
+		t.Fatal(err)
+	}
+	assertStoredTask(t, s, a)
+	assertStoredTask(t, s, b)
+}
+
 func TestEditTaskSchedule(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

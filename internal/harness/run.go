@@ -71,7 +71,8 @@ func prepareRun(ctx context.Context, provider, directory, prompt, sessionID stri
 	if provider == "codex" {
 		args = []string{"-a", "never", "exec", "--sandbox", "workspace-write", "--color", "never"}
 		if sessionID != "" {
-			args = append(args, "resume", "--skip-git-repo-check", "--json", sessionID, "-")
+			// Resumed threads can carry their own saved approval policy.
+			args = append(args, "resume", "--config", `approval_policy="never"`, "--skip-git-repo-check", "--json", sessionID, "-")
 		} else {
 			args = append(args, "--skip-git-repo-check", "--json", "-")
 		}

@@ -2,7 +2,7 @@
 
 ![Listodo poster: monochrome typography beside a minimal task list, with the headline “Local tasks. Agent-powered work.”](assets/listodo-poster.png)
 
-Listodo is a local desktop task tracker that can hand tasks to an agent. Capture tasks and checklists in Markdown, schedule them on a calendar, and run any task with **Codex** or **Claude Code** in a project folder you choose. Follow the live output, continue the session with follow-ups, and mark the task done when you have reviewed the result. Everything is stored locally in SQLite, with no account or hosted backend.
+Listodo is a local desktop task tracker that can hand tasks to an agent. Capture tasks and checklists in Markdown, schedule them on a calendar, and run any task with **Codex** or **Claude Code** in a project folder you choose. Follow the live output, continue the session with follow-ups, and mark the task done when you have reviewed the result. Listodo stores your workspace locally in SQLite without requiring an account or hosted backend. You can optionally connect Google Calendar to publish scheduled tasks.
 
 Built with **Go, SQLite, React, and shadcn/ui**. The macOS app uses the system’s native WKWebView instead of Electron. The interface uses Geist typography, Lucide icons, a monochrome palette, and a minimal task view.
 
@@ -52,7 +52,7 @@ The bundle is signed locally for development. Distribution signing and notarizat
 
 - **Today:** open tasks from their start date onward, scheduled work due today, and tasks completed today.
 - **Task capture:** one Markdown text box. Plain text creates a task; top-level `- [ ]` and `- [x]` lines create individual open or completed tasks. Additional lines are kept as Markdown notes. The creation day becomes the start date automatically and remains fixed across edits. New tasks have no implicit deadline; existing projects, priorities, dates, and session links are preserved.
-- **Upcoming calendar:** click a date to add tasks with that due date, including Markdown checklist batches. Drag existing tasks from Unscheduled onto a day, move them between days to reschedule, or drop them back into Unscheduled to remove the date. Navigate months or return to Today, search and filter by status, and switch to List for future work. The task editor's Due date field also schedules, reschedules, and clears dates; changes to existing tasks save automatically.
+- **Upcoming calendar:** click a date to add tasks with that due date, including Markdown checklist batches. Shift-click individual tasks to select or deselect them, then drag any selected task onto a date or into Unscheduled to move the group. Undo restores the group's previous due dates in one step. Scroll up or down to browse months, and click **Current** to jump to today's date. Search and filter by status, or switch to List for future work. In the editor, choose a day, use Today or Tomorrow, enter a date as YYYY-MM-DD, or clear the due date. Changes to existing tasks save automatically.
 - **Completed:** completed tasks, with search and status filters.
 - **Automatic escalation:** every overdue calendar day raises effective priority one level, capped at Urgent. The original priority stays intact. Completed tasks do not escalate.
 - **Run with agent:** choose **Codex** or **Claude Code** from a task’s **… → Run with agent** menu, choose a project folder, and start the task. The folder is saved on the task and remembered across edits and restarts. The task title and Markdown notes are sent to the CLI using your existing sign-in.
@@ -80,6 +80,18 @@ Arrow keys and Shift-selection move through the whole document. **Tab / Shift+Ta
 The frontend talks to Go through a loopback-only HTTP server on a random port. Each launch creates a fresh API token; every API request must supply it. The existing database format and data folder are unchanged.
 
 The rich-text editor loads when first opened. Routine workspace refreshes load tasks and session folder associations; transcript summaries and event history stay in SQLite until requested by the organizer or export. Run lists load metadata without decoding historical logs. Idle run lists stop polling, and automatic imports and live-output polling pause while the window is hidden, refreshing when it becomes visible again. Agent processes and native completion notifications continue in the background.
+
+## Google Calendar
+
+Listodo syncs open tasks with due dates to your primary Google calendar as private, all-day events that leave your availability free. Listodo sends task titles, dates, and identifiers used to match events. Your notes, project folders, and agent sessions stay local during calendar sync.
+
+1. Enable the Google Calendar API in a Google Cloud project and configure the OAuth consent screen. If your external app is in testing, add your Google account as a test user. Create an OAuth client of type **Desktop app** and download its JSON file. [Google Calendar setup guide](https://developers.google.com/workspace/calendar/api/quickstart/go#set_up_your_environment)
+2. Open **Integrations → Google Calendar → Choose OAuth client JSON** in Listodo and select the downloaded file.
+3. Click **Continue with Google**, select the account whose primary calendar you want to use, and grant calendar access in your browser.
+
+The first sync starts after sign-in. Listodo checks again every minute while running, including when you reopen it. Use **Sync now** to apply changes immediately. Renaming or rescheduling updates the event. Completing, unscheduling, or deleting a task removes its event. Reopening a dated task restores it. Edit your schedule in Listodo, which supplies the titles and dates on each sync.
+
+**Disconnect** stops sync and keeps the published events in Google Calendar. Reconnecting to the same account updates those events. Listodo stores authorization in its user-private database and excludes it from JSON exports. A full database backup includes the connection.
 
 ## Running task agents
 

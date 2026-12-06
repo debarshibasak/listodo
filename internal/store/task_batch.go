@@ -51,6 +51,38 @@ func writeBatchTask(tx *sql.Tx, task model.Task, action string, now time.Time) (
 	return string(raw), err
 }
 
+// ScheduleTasks changes only the due dates and records the whole move as one undo step.
+func (s *Store) ScheduleTasks(ids []string, dueDate string) ([]model.Task, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	tasks, changes, err := selectedTasks(tx, ids, 1)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	for i := range tasks {
+		task := &tasks[i]
+		if task.DueDate == dueDate {
+			continue
+		}
+		task.DueDate, task.UpdatedAt = dueDate, now
+		if err := task.Validate(); err != nil {
+			return nil, err
+		}
+		changes[i].After, err = writeBatchTask(tx, *task, "rescheduled", now)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := recordTaskUndo(tx, "reschedule tasks", changes, nil); err != nil {
+		return nil, err
+	}
+	return tasks, tx.Commit()
+}
+
 // CloseTasks completes the selection atomically and records one undo step.
 func (s *Store) CloseTasks(ids []string) error {
 	tx, err := s.db.Begin()

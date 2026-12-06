@@ -32,12 +32,15 @@ func TestTaskBatchAPIAndUndo(t *testing.T) {
 		}
 		ids = append(ids, task.ID)
 	}
-	for _, path := range []string{"close", "merge", "undo"} {
+	for _, path := range []string{"close", "merge", "schedule", "undo"} {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, httptest.NewRequest("POST", "/api/tasks/"+path, nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("unauthenticated %s accepted", path)
 		}
+	}
+	if result := operationRequest(s, "POST", "/api/tasks/schedule", map[string]any{"taskIds": ids}); result.Code != http.StatusBadRequest {
+		t.Fatal("missing due date accepted")
 	}
 	for _, path := range []string{"close", "merge"} {
 		if result := operationRequest(s, "POST", "/api/tasks/"+path, map[string]any{"taskIds": []string{ids[0], "missing"}}); result.Code != http.StatusBadRequest {

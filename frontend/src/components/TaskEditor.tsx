@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
-import { ArrowUp, CalendarDays, Check, Flag, FolderOpen, Loader2, Maximize2, Minimize2, X } from "lucide-react"
+import { ArrowUp, Check, Flag, FolderOpen, Loader2, Maximize2, Minimize2 } from "lucide-react"
+import { DueDatePicker } from "@/components/DueDatePicker"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -93,13 +94,7 @@ export function TaskEditor({ task, onClose, onSave }: {
           {task.directory && <div className="task-editor-folder" title={task.directory}>
             <FolderOpen /><span className="sr-only">Project folder: </span><code>{task.directory}</code>
           </div>}
-          <div className="task-editor-schedule">
-            <label><CalendarDays /><span>Due date</span>
-              <input type="date" aria-label="Due date" value={dueDate} disabled={busy}
-                onChange={e => setDueDate(e.target.value)} />
-            </label>
-            {dueDate && <button type="button" aria-label="Remove due date" title="Remove due date" disabled={busy} onClick={() => setDueDate("")}><X /></button>}
-          </div>
+          <DueDatePicker value={dueDate} onChange={setDueDate} disabled={busy} />
           <div className="task-editor-footer">
             <div className="task-editor-options">
               <span><button type="button" className="markdown-source-toggle" aria-label={source ? "Show formatted text" : "Edit Markdown"} aria-pressed={source} disabled={busy} onClick={() => setSource(!source)}>{source ? "Show formatted text" : "Markdown"}</button> <span aria-hidden="true">·</span> {task.id

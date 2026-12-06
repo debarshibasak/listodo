@@ -100,7 +100,7 @@ async function sendRequest<T>(path: string, body?: unknown, method?: string): Pr
 }
 
 export function day(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+  return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 export function overdueDays(task: Task) {
   if (task.status === "done" || !task.dueDate) return 0

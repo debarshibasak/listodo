@@ -267,3 +267,27 @@ func TestEditorPatchPreservesConcurrentTaskMetadata(t *testing.T) {
 		t.Fatal("unauthenticated edit accepted")
 	}
 }
+
+func TestGoogleCalendarCredentialsStayOutOfWebResponses(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.SaveGoogleCalendarConnection("", `{"Client":{"client_id":"example.apps.googleusercontent.com","client_secret":"private-client"},"Workspace":"example","Token":{"refresh_token":"private-refresh","access_token":"private-access"}}`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewServer(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/google-calendar", "/api/state", "/api/workspace", "/api/export"} {
+		data := operationRequest(s, "GET", path, nil)
+		if data.Code != http.StatusOK || strings.Contains(data.Body.String(), "private-") {
+			t.Fatalf("unsafe or failed response at %s", path)
+		}
+		if path == "/api/google-calendar" && !strings.Contains(data.Body.String(), `"connected":true`) {
+			t.Fatal("missing connection status")
+		}
+	}
+}

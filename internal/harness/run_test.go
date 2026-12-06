@@ -122,7 +122,7 @@ func TestContinuationUsesSameSessionAndPermissionModes(t *testing.T) {
 			}
 			args, _ := os.ReadFile(filepath.Join(workspace, "args"))
 			captured, _ := os.ReadFile(filepath.Join(workspace, "prompt"))
-			resume, permissions := "resume\n--skip-git-repo-check\n--json\nsaved-session\n-", "--sandbox\nworkspace-write"
+			resume, permissions := "resume\n--config\napproval_policy=\"never\"\n--skip-git-repo-check\n--json\nsaved-session\n-", "--sandbox\nworkspace-write"
 			if provider == "claude" {
 				resume, permissions = "--resume\nsaved-session", "--permission-mode\nacceptEdits"
 			}
